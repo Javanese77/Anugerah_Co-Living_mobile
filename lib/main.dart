@@ -1,8 +1,14 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => KosProvider(),
+      child: const MyApp(),
+    ),
+  );
 }
 
 Widget _fasilitas(IconData icon, String label) {
@@ -114,6 +120,68 @@ Widget _kamarCard(
       ),
     ),
   );
+}
+
+class Kamar {
+  final String nama;
+  final int harga;
+  final String gambar;
+  bool disukai;
+
+  Kamar({
+    required this.nama,
+    required this.harga,
+    required this.gambar,
+    this.disukai = false,
+  });
+
+  String get hargaText {
+  final s = harga.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (m) => '.',
+  );
+    return 'Rp $s / bulan';
+  }
+}
+
+class KosProvider extends ChangeNotifier {
+  final List<Kamar> _daftarKamar = [
+    Kamar(
+      nama: 'Kamar Kos Standard',
+      harga: 1500000,
+      gambar: 'assets/images/Image_interior_standart.jpg',
+    ),
+    Kamar(
+      nama: 'Kamar Kos Deluxe',
+      harga: 2500000,
+      gambar: 'assets/images/Image_interior_deluxe.jpg',
+    ),
+  ];
+
+  late Kamar _kamarDipilih = _daftarKamar.first;
+  String? _namaPemesan;
+  Kamar? _kamarDibooking;
+
+  List<Kamar> get daftarKamar => _daftarKamar;
+  Kamar get kamarDipilih => _kamarDipilih;
+  String? get namaPemesan => _namaPemesan;
+  Kamar? get kamarDibooking => _kamarDibooking;
+
+  void pilihKamar(Kamar k) {
+    _kamarDipilih = k;
+    notifyListeners();
+  }
+
+  void toggleSuka(Kamar k) {
+    k.disukai = !k.disukai;
+    notifyListeners();
+  }
+
+  void bookKamar(String nama) {
+    _namaPemesan = nama;
+    _kamarDibooking = _kamarDipilih;
+    notifyListeners();
+  }
 }
 
 class MyApp extends StatelessWidget {
@@ -309,7 +377,7 @@ class Homebody extends StatelessWidget {
                         context,
                         'Kamar Kos Standart',
                         'Rp.1.500.000',
-                        'assets/images/image_interior_standart.jpg',
+                        'assets/images/Image_interior_standart.jpg',
                       ),
                       _kamarCard(
                         context,
@@ -435,15 +503,6 @@ class Pembayaran extends StatefulWidget {
 class _PembayaranState extends State<Pembayaran> {
   final _formKey = GlobalKey<FormState>();
   final _namaController = TextEditingController();
-  String _tipeKamar = 'Standard';
-
-  String get _harga {
-    if (_tipeKamar == 'Standard') {
-      return 'Rp 1.500.000 / bulan';
-    } else {
-      return 'Rp 2.500.000 / bulan';
-    }
-  }
 
   @override
   void dispose() {
@@ -454,13 +513,16 @@ class _PembayaranState extends State<Pembayaran> {
   void _booking() {
     if (!_formKey.currentState!.validate()) return;
 
+    final kos = context.read<KosProvider>();
+    kos.bookKamar(_namaController.text);
+
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Berhasil!'),
         content: Text(
-          'Kamar $_tipeKamar atas nama ${_namaController.text} berhasil dibooking.',
+          '${kos.kamarDipilih.nama} atas nama ${_namaController.text} berhasil dibooking.',
         ),
         actions: [
           TextButton(
@@ -477,6 +539,8 @@ class _PembayaranState extends State<Pembayaran> {
 
   @override
   Widget build(BuildContext context) {
+    final kos = context.watch<KosProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Detail Pembayaran'),
@@ -503,25 +567,22 @@ class _PembayaranState extends State<Pembayaran> {
                 },
               ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _tipeKamar,
+              DropdownButtonFormField<Kamar>(
+                initialValue: kos.kamarDipilih,
                 decoration: const InputDecoration(
                   labelText: 'Tipe Kamar',
                   border: OutlineInputBorder(),
                 ),
-                items: const [
-                  DropdownMenuItem(value: 'Standard', child: Text('Standard')),
-                  DropdownMenuItem(value: 'Deluxe', child: Text('Deluxe')),
-                ],
+                items: kos.daftarKamar
+                    .map((k) => DropdownMenuItem(value: k, child: Text(k.nama)))
+                    .toList(),
                 onChanged: (value) {
-                  setState(() {
-                    _tipeKamar = value!;
-                  });
+                  if (value != null) context.read<KosProvider>().pilihKamar(value);
                 },
               ),
               const SizedBox(height: 16),
               Text(
-                'Harga: $_harga',
+                'Harga: ${kos.kamarDipilih.hargaText}',
                 style: const TextStyle(
                   fontSize: 20,
                   color: Colors.blueAccent,
